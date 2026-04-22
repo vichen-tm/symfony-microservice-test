@@ -1,0 +1,106 @@
+#!/bin/sh
+
+set -eu
+
+ROOT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+cd "$ROOT_DIR"
+
+FRESH=0
+BUILD=1
+
+usage() {
+    cat <<'EOF'
+Usage: ./bin/setup-project [--fresh] [--no-build]
+
+Options:
+  --fresh     Stop the project and remove Docker volumes before setup.
+  --no-build  Skip docker compose build.
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --fresh)
+            FRESH=1
+            ;;
+        --no-build)
+            BUILD=0
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "Unknown option: $1" >&2
+            usage >&2
+            exit 1
+            ;;
+    esac
+    shift
+done
+
+compose() {
+    docker compose "$@"
+}
+
+require_command() {
+    if ! command -v "$1" >/dev/null 2>&1; then
+        echo "Required command '$1' was not found." >&2
+        exit 1
+    fi
+}
+
+run_console() {
+    service="$1"
+    shift
+
+    compose exec -T "$service" php bin/console "$@"
+}
+
+echo "==> Checking local requirements"
+require_command docker
+docker compose version >/dev/null
+
+if [ "$FRESH" -eq 1 ]; then
+    echo "==> Removing existing containers and volumes"
+    compose down -v --remove-orphans
+fi
+
+if [ "$BUILD" -eq 1 ]; then
+    echo "==> Building PHP images"
+    compose build
+fi
+
+echo "==> Starting databases and RabbitMQ"
+compose up -d product-db order-db rabbitmq
+
+echo "==> Installing Composer dependencies"
+compose run --rm --no-deps product-php composer install --no-interaction --prefer-dist
+
+echo "==> Starting PHP-FPM services"
+compose up -d product-php order-php
+
+echo "==> Running database migrations"
+run_console product-php doctrine:migrations:migrate --no-interaction
+run_console order-php doctrine:migrations:migrate --no-interaction
+
+echo "==> Warming no-debug runtime configuration"
+run_console product-php --no-debug cache:clear
+run_console order-php --no-debug cache:clear
+
+echo "==> Starting HTTP, workers, and outbox cron services"
+compose up -d product-nginx order-nginx product-worker order-worker product-outbox-cron order-outbox-cron
+
+cat <<'EOF'
+
+Project is ready.
+
+Product API: http://localhost:8081/api/v1
+Order API:   http://localhost:8082/api/v1
+RabbitMQ UI: http://localhost:15672  (rabbit_user / rabbit_pass)
+
+Useful checks:
+  docker compose ps
+  docker compose logs -f product-worker order-worker
+  docker compose exec -T order-php php bin/console --no-debug messenger:failed:show
+EOF

@@ -1,0 +1,14 @@
+<?php
+
+namespace App\SharedBundle\Enum;
+
+enum ErrorCode: string
+{
+    case ORDER_NOT_FOUND         = 'ORDER_NOT_FOUND';
+    case PRODUCT_NOT_FOUND       = 'PRODUCT_NOT_FOUND';
+    case VALIDATION_ERROR        = 'VALIDATION_ERROR';
+    case INVALID_ORDER_STATUS    = 'INVALID_ORDER_STATUS';
+    case DUPLICATE_PRODUCT_ITEMS = 'DUPLICATE_PRODUCT_ITEMS';
+    case PRODUCT_NOT_IN_CATALOG  = 'PRODUCT_NOT_IN_CATALOG';
+    case INSUFFICIENT_STOCK      = 'INSUFFICIENT_STOCK';
+}

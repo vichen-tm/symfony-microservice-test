@@ -1,0 +1,197 @@
+version: '3.8'
+
+services:
+  # === Product Service ===
+  product-php:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    volumes:
+      - .:/var/www/app
+      - ./docker/product-service/bundles.php:/var/www/app/config/bundles.php
+      - ./docker/product-service/.env.local:/var/www/app/.env.local
+    depends_on:
+      product-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - APP_ENV=dev
+      - APP_SERVICE=product
+    restart: unless-stopped
+
+  product-nginx:
+    image: nginx:alpine
+    ports:
+      - "8081:80"
+    volumes:
+      - .:/var/www/app
+      - ./docker/nginx/product-service.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - product-php
+
+  product-db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: product_db
+      POSTGRES_USER: product_user
+      POSTGRES_PASSWORD: product_pass
+    volumes:
+      - product-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U product_user -d product_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "5432:5432"
+
+  product-worker:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    command: ["/var/www/app/docker/scripts/start-worker.sh", "stock_commands"]
+    volumes:
+      - .:/var/www/app
+      - ./docker/product-service/bundles.php:/var/www/app/config/bundles.php
+      - ./docker/product-service/.env.local:/var/www/app/.env.local
+    depends_on:
+      product-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - APP_ENV=dev
+      - APP_SERVICE=product
+      - MESSENGER_TIME_LIMIT=3600
+      - MESSENGER_MEMORY_LIMIT=128M
+    restart: unless-stopped
+
+  product-outbox-cron:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    command: ["/var/www/app/docker/scripts/start-outbox-cron.sh"]
+    volumes:
+      - .:/var/www/app
+      - ./docker/product-service/bundles.php:/var/www/app/config/bundles.php
+      - ./docker/product-service/.env.local:/var/www/app/.env.local
+    depends_on:
+      product-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - APP_ENV=dev
+      - APP_DEBUG=0
+      - APP_SERVICE=product
+      - OUTBOX_PUBLISH_CRON=* * * * *
+      - OUTBOX_PUBLISH_LIMIT=100
+    restart: unless-stopped
+
+  # === Order Service ===
+  order-php:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    volumes:
+      - .:/var/www/app
+      - ./docker/order-service/bundles.php:/var/www/app/config/bundles.php
+      - ./docker/order-service/.env.local:/var/www/app/.env.local
+    depends_on:
+      order-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - APP_ENV=dev
+      - APP_SERVICE=order
+    restart: unless-stopped
+
+  order-nginx:
+    image: nginx:alpine
+    ports:
+      - "8082:80"
+    volumes:
+      - .:/var/www/app
+      - ./docker/nginx/order-service.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - order-php
+
+  order-db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: order_db
+      POSTGRES_USER: order_user
+      POSTGRES_PASSWORD: order_pass
+    volumes:
+      - order-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U order_user -d order_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "5433:5432"
+
+  order-worker:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    command: ["/var/www/app/docker/scripts/start-worker.sh", "product_events", "stock_results"]
+    volumes:
+      - .:/var/www/app
+      - ./docker/order-service/bundles.php:/var/www/app/config/bundles.php
+      - ./docker/order-service/.env.local:/var/www/app/.env.local
+    depends_on:
+      order-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - APP_ENV=dev
+      - APP_SERVICE=order
+      - MESSENGER_TIME_LIMIT=3600
+      - MESSENGER_MEMORY_LIMIT=128M
+    restart: unless-stopped
+
+  order-outbox-cron:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    command: ["/var/www/app/docker/scripts/start-outbox-cron.sh"]
+    volumes:
+      - .:/var/www/app
+      - ./docker/order-service/bundles.php:/var/www/app/config/bundles.php
+      - ./docker/order-service/.env.local:/var/www/app/.env.local
+    depends_on:
+      order-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - APP_ENV=dev
+      - APP_DEBUG=0
+      - APP_SERVICE=order
+      - OUTBOX_PUBLISH_CRON=* * * * *
+      - OUTBOX_PUBLISH_LIMIT=100
+    restart: unless-stopped
+
+  # === RabbitMQ ===
+  rabbitmq:
+    image: rabbitmq:3.12-management
+    environment:
+      RABBITMQ_DEFAULT_USER: rabbit_user
+      RABBITMQ_DEFAULT_PASS: rabbit_pass
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "check_port_connectivity"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+
+volumes:
+  product-db-data:
+  order-db-data:

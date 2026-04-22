@@ -1,0 +1,65 @@
+framework:
+  messenger:
+    default_bus: messenger.bus.default
+    failure_transport: failed
+    buses:
+      messenger.bus.default:
+        middleware:
+          - 'App\SharedBundle\Messenger\CorrelationIdMiddleware'
+    serializer:
+      default_serializer: messenger.transport.symfony_serializer
+
+    transports:
+      product_events:
+        dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+        options:
+          exchange:
+            name: product.events
+            type: fanout
+          queues:
+            product_events_queue: ~
+        retry_strategy:
+          max_retries: 3
+          delay: 1000
+          multiplier: 2
+        failure_transport: failed
+
+      stock_commands:
+        dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+        options:
+          exchange:
+            name: stock.commands
+            type: direct
+          queues:
+            stock_commands_queue: ~
+        retry_strategy:
+          max_retries: 3
+          delay: 1000
+          multiplier: 2
+        failure_transport: failed
+
+      stock_results:
+        dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+        options:
+          exchange:
+            name: stock.results
+            type: direct
+          queues:
+            stock_results_queue: ~
+        retry_strategy:
+          max_retries: 3
+          delay: 1000
+          multiplier: 2
+        failure_transport: failed
+
+      failed:
+        dsn: 'doctrine://default?queue_name=failed'
+
+    routing:
+      'App\SharedBundle\Message\Event\ProductUpsertedV1': product_events
+      'App\SharedBundle\Message\Event\StockReservedV1': stock_results
+      'App\SharedBundle\Message\Event\StockReservationFailedV1': stock_results
+      'App\SharedBundle\Message\Event\StockCompensatedV1': stock_results
+
+      'App\SharedBundle\Message\Command\ReserveStockRequestedV1': stock_commands
+      'App\SharedBundle\Message\Command\CompensateStockRequestedV1': stock_commands

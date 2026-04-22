@@ -1,0 +1,10 @@
+doctrine:
+    dbal:
+        connections:
+            default:
+                use_savepoints: true
+    orm:
+        enable_lazy_ghost_objects: true
+        entity_managers:
+            default:
+                report_fields_where_declared: true

@@ -1,0 +1,7 @@
+framework:
+    messenger:
+        transports:
+            product_events: 'in-memory://'
+            stock_commands: 'in-memory://'
+            stock_results: 'in-memory://'
+            failed: 'in-memory://'

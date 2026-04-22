@@ -1,0 +1,35 @@
+# Composer dependencies
+/vendor/
+composer.phar
+
+# Symfony runtime artifacts
+/var/
+/public/bundles/
+
+# Local environment overrides
+/.env.local
+/.env.local.php
+/.env.*.local
+/config/secrets/prod/prod.decrypt.private.php
+
+# PHPUnit / test runtime
+/phpunit.xml
+.phpunit.result.cache
+.phpunit.cache/
+/coverage/
+/build/
+
+# IDE / editor files
+/.idea/
+/.vscode/
+/.fleet/
+/.zed/
+
+# OS / tool noise
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Local agent/tool config
+/.claude/

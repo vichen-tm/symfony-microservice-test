@@ -1,0 +1,1 @@
+# Routes are registered by bundles via #[Route] attributes in loadExtension().
